@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f1216">
+<title>BalanceBot Controller</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#181c22; --panel2:#1f242c; --line:#2b313b;
+    --text:#e8ecf1; --dim:#8a94a3; --accent:#3fb6ff; --ok:#33d17a; --warn:#ffb020; --bad:#ff5a5a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overscroll-behavior:none}
+  .wrap{max-width:560px; margin:0 auto; padding:12px 14px 40px}
+  header{display:flex; align-items:center; gap:10px; margin-bottom:12px}
+  header h1{font-size:18px; margin:0; flex:1; letter-spacing:.3px}
+  .dotst{width:10px;height:10px;border-radius:50%;background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  .dotst.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  button{font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line);
+    border-radius:12px; padding:10px 14px; cursor:pointer; user-select:none}
+  button:active{transform:scale(.97)}
+  button.primary{background:var(--accent); color:#04121c; border:none; font-weight:700}
+  button:disabled{opacity:.4}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px; margin-bottom:12px}
+  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+  .stat{background:var(--panel2); border-radius:12px; padding:8px 10px}
+  .stat .k{font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.6px}
+  .stat .v{font-size:22px; font-weight:700; font-variant-numeric:tabular-nums}
+  .stat .v small{font-size:12px; color:var(--dim); font-weight:500}
+  .row{display:flex; gap:8px; align-items:center}
+  .toggles{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px}
+  .tog{padding:14px 10px; font-weight:700; border-radius:14px}
+  .tog.armed{background:var(--bad); border-color:var(--bad); color:#fff}
+  .tog.avon{background:#123a26; border-color:var(--ok); color:var(--ok)}
+  .pill{font-size:12px; padding:3px 9px; border-radius:99px; background:var(--panel2); color:var(--dim)}
+  .pill.bad{background:#3a1515; color:var(--bad)} .pill.ok{background:#123a26; color:var(--ok)}
+  .pill.warn{background:#3a2c10; color:var(--warn)}
+  #tiltwrap{display:flex; align-items:center; gap:12px; margin-top:10px}
+  #tilt{flex:0 0 96px; height:96px}
+  .joyarea{display:flex; flex-direction:column; align-items:center}
+  #joy{width:min(78vw,300px); height:min(78vw,300px); border-radius:50%; position:relative; touch-action:none;
+    background:radial-gradient(circle at 50% 50%, #222933 0 55%, #1a1f27 56% 100%);
+    border:2px solid var(--line); margin:6px auto}
+  #joy::before,#joy::after{content:""; position:absolute; background:var(--line)}
+  #joy::before{left:50%; top:10%; bottom:10%; width:1px}
+  #joy::after{top:50%; left:10%; right:10%; height:1px}
+  #knob{position:absolute; width:34%; height:34%; left:33%; top:33%; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #6fd0ff, #1f88c9); box-shadow:0 6px 18px rgba(0,0,0,.5); z-index:2}
+  .hint{font-size:12px; color:var(--dim); text-align:center}
+  details summary{cursor:pointer; font-weight:700; padding:4px 0; list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:" ▸"; color:var(--dim)} details[open] summary::after{content:" ▾"}
+  .param{display:grid; grid-template-columns:78px 1fr 84px; gap:8px; align-items:center; margin:8px 0}
+  .param label{font-size:13px; font-weight:700}
+  .param label span{display:block; font-size:10.5px; color:var(--dim); font-weight:400}
+  .param input[type=number]{width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line);
+    border-radius:8px; padding:7px; font:inherit; font-size:14px}
+  input[type=range]{width:100%; accent-color:var(--accent)}
+  .btns{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px}
+  #log{background:#0a0c0f; border-radius:10px; padding:8px; height:130px; overflow:auto;
+    font:12px/1.45 ui-monospace,Menlo,Consolas,monospace; color:#b6c2d1; white-space:pre-wrap}
+  .err{background:#3a1515; color:#ffd0d0; padding:10px; border-radius:12px; margin-bottom:12px; font-size:14px; display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="dotst" id="dot"></div>
+    <h1>BalanceBot</h1>
+    <button class="primary" id="btnConnect">Connect</button>
+  </header>
+
+  <div class="err" id="noBt">
+    This browser has no Web Bluetooth. Use <b>Chrome</b> on Android, Windows, Mac or Linux
+    (page must be opened over <b>https://</b> or as a local file). On iPhone, open the page in the
+    free <b>Bluefy</b> browser app.
+  </div>
+
+  <div class="card">
+    <div class="grid3">
+      <div class="stat"><div class="k">Angle</div><div class="v" id="vAngle">--<small>°</small></div></div>
+      <div class="stat"><div class="k">Speed</div><div class="v" id="vSpeed">--<small> c/s</small></div></div>
+      <div class="stat"><div class="k">Front</div><div class="v" id="vDist">--<small> cm</small></div></div>
+    </div>
+    <div id="tiltwrap">
+      <svg id="tilt" viewBox="-50 -50 100 100">
+        <circle r="46" fill="none" stroke="#2b313b" stroke-width="2"/>
+        <line x1="0" y1="-46" x2="0" y2="46" stroke="#2b313b" stroke-dasharray="3 3"/>
+        <g id="bot">
+          <rect x="-7" y="-34" width="14" height="38" rx="4" fill="#3fb6ff"/>
+          <circle cx="0" cy="12" r="11" fill="#0f1216" stroke="#e8ecf1" stroke-width="3"/>
+        </g>
+        <line id="tgt" x1="0" y1="12" x2="0" y2="-42" stroke="#ffb020" stroke-width="2"/>
+      </svg>
+      <div style="flex:1">
+        <div class="row" style="flex-wrap:wrap; gap:6px">
+          <span class="pill" id="pState">offline</span>
+          <span class="pill" id="pTarget">target --°</span>
+          <span class="pill" id="pObs">obstacle --</span>
+        </div>
+        <div class="hint" style="text-align:left; margin-top:8px">
+          Blue = robot body (lean). Amber = lean the speed loop is asking for.
+          Robot starts once held upright (±5°) for ½ s after arming.
+        </div>
+      </div>
+    </div>
+    <div class="toggles">
+      <button class="tog" id="btnArm">ARM motors</button>
+      <button class="tog" id="btnAv">Obstacle stop</button>
+    </div>
+  </div>
+
+  <div class="card joyarea">
+    <div id="joy"><div id="knob"></div></div>
+    <div class="hint">Drag to drive · up = forward · release = stop · PC: arrow keys / WASD</div>
+  </div>
+
+  <div class="card">
+    <details id="tune">
+      <summary>PID tuning &amp; tools</summary>
+      <div id="params"></div>
+      <div class="btns">
+        <button data-cmd="GET">Read</button>
+        <button data-cmd="SAVE">Save flash</button>
+        <button data-cmd="RST">Defaults</button>
+        <button data-cmd="CAL">Set balance pt</button>
+        <button data-cmd="MT">Motor test</button>
+        <button data-cmd="IMU">IMU check</button>
+      </div>
+      <p class="hint" style="text-align:left">
+        Tuning order: set SP, SI, KI to 0 → raise KP until it oscillates → add KD until the
+        shaking stops → add SP then SI so it holds position. Press <b>Save flash</b> when happy.
+        "Set balance pt": hold robot at the angle where it balances by itself, then press.
+      </p>
+    </details>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:700; margin-bottom:6px">Messages</div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+  const RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // we write here
+  const TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // notifications from robot
+
+  const PARAMS = [
+    // name, label, hint, min, max, step, default (same as firmware)
+    ['KP','KP','balance P',0,80,0.5,22],
+    ['KI','KI','balance I',0,10,0.1,0],
+    ['KD','KD','balance D',0,5,0.05,0.8],
+    ['SP','SP','speed P',0,0.02,0.0005,0.004],
+    ['SI','SI','speed I',0,0.01,0.0002,0.001],
+    ['OFFSET','OFFSET','balance pt °',-10,10,0.1,0],
+    ['MAXSPD','MAXSPD','drive c/s',0,2000,50,900],
+    ['MAXTILT','MAXTILT','max lean °',0,15,0.5,7],
+    ['TURN','TURN','steering',0,150,5,60],
+    ['DEAD','DEAD','motor deadband',0,60,1,18],
+    ['STOPCM','STOPCM','stop dist cm',5,100,1,25],
+  ];
+
+  const $ = id => document.getElementById(id);
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  let device = null, rxChar = null, connected = false;
+  let armed = false, avoid = true;
+  let joy = {x:0, y:0};
+  let rxBuf = '';
+
+  // ---------- logging ----------
+  function log(s){
+    const el = $('log');
+    el.textContent += s + '\n';
+    const lines = el.textContent.split('\n');
+    if (lines.length > 200) el.textContent = lines.slice(-200).join('\n');
+    el.scrollTop = el.scrollHeight;
+  }
+
+  if (!navigator.bluetooth) { $('noBt').style.display = 'block'; $('btnConnect').disabled = true; }
+
+  // ---------- BLE write queue (one GATT op at a time) ----------
+  let busy = false; const queue = [];
+  function send(line){
+    if (!connected || !rxChar) return;
+    queue.push(line);
+    pump();
+  }
+  async function pump(){
+    if (busy || !queue.length) return;
+    busy = true;
+    const line = queue.shift();
+    try {
+      const data = enc.encode(line + '\n');
+      for (let i = 0; i < data.length; i += 20) {        // safe for any MTU
+        const part = data.slice(i, i + 20);
+        if (rxChar.writeValueWithoutResponse) await rxChar.writeValueWithoutResponse(part);
+        else await rxChar.writeValue(part);
+      }
+    } catch (e) { log('write error: ' + e.message); }
+    busy = false;
+    pump();
+  }
+
+  // ---------- connect ----------
+  $('btnConnect').onclick = async () => {
+    if (connected) { device.gatt.disconnect(); return; }
+    try {
+      device = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [NUS] }, { namePrefix: 'BalanceBot' }],
+        optionalServices: [NUS]
+      });
+      device.addEventListener('gattserverdisconnected', onDisconnect);
+      log('connecting to ' + (device.name || 'device') + '…');
+      const server = await device.gatt.connect();
+      const svc = await server.getPrimaryService(NUS);
+      rxChar = await svc.getCharacteristic(RX);
+      const txChar = await svc.getCharacteristic(TX);
+      await txChar.startNotifications();
+      txChar.addEventListener('characteristicvaluechanged', ev => onData(dec.decode(ev.target.value)));
+      connected = true; setConnUI();
+      log('connected');
+      send('GET');
+      send('AV,' + (avoid ? 1 : 0));
+    } catch (e) { log('connect failed: ' + e.message); }
+  };
+  function onDisconnect(){
+    connected = false; rxChar = null; armed = false; queue.length = 0; busy = false;
+    setConnUI(); setArmUI(); log('disconnected');
+  }
+  function setConnUI(){
+    $('dot').classList.toggle('on', connected);
+    $('btnConnect').textContent = connected ? 'Disconnect' : 'Connect';
+    if (!connected) { $('pState').textContent = 'offline'; $('pState').className = 'pill'; }
+  }
+
+  // ---------- incoming ----------
+  function onData(chunk){
+    rxBuf += chunk;
+    let nl;
+    while ((nl = rxBuf.indexOf('\n')) >= 0) {
+      const line = rxBuf.slice(0, nl).trim(); rxBuf = rxBuf.slice(nl + 1);
+      if (line) handleLine(line);
+    }
+    if (rxBuf.length > 1000) rxBuf = '';
+  }
+  function handleLine(line){
+    const t = line.split(',');
+    if (t[0] === 'T' && t.length >= 8) {
+      const ang = +t[1], tgt = +t[2], spd = +t[3], dist = +t[4];
+      armed = t[5] === '1'; const fallen = t[6] === '1'; avoid = t[7] === '1';
+      $('vAngle').innerHTML = ang.toFixed(1) + '<small>°</small>';
+      $('vSpeed').innerHTML = spd.toFixed(0) + '<small> c/s</small>';
+      $('vDist').innerHTML  = (dist >= 999 ? '—' : dist.toFixed(0)) + '<small> cm</small>';
+      $('bot').setAttribute('transform', `rotate(${Math.max(-90, Math.min(90, ang))} 0 12)`);
+      $('tgt').setAttribute('transform', `rotate(${tgt} 0 12)`);
+      $('pTarget').textContent = 'target ' + tgt.toFixed(1) + '°';
+      const ps = $('pState');
+      if (!armed) { ps.textContent = 'disarmed'; ps.className = 'pill'; }
+      else if (fallen) { ps.textContent = 'fallen / waiting upright'; ps.className = 'pill warn'; }
+      else { ps.textContent = 'balancing'; ps.className = 'pill ok'; }
+      const stopcm = +($('in_STOPCM') ? $('in_STOPCM').value : 25);
+      const po = $('pObs');
+      if (!avoid) { po.textContent = 'obstacle stop off'; po.className = 'pill'; }
+      else if (dist < stopcm) { po.textContent = 'obstacle! fwd blocked'; po.className = 'pill bad'; }
+      else { po.textContent = 'path clear'; po.className = 'pill ok'; }
+      setArmUI(); setAvUI();
+    } else if (t[0] === 'P') {
+      for (let i = 1; i + 1 < t.length; i += 2) setParamUI(t[i], parseFloat(t[i + 1]));
+      log('parameters loaded');
+    } else if (t[0] === 'MSG') {
+      log(t.slice(1).join(','));
+    } else {
+      log(line);
+    }
+  }
+
+  // ---------- arm / avoid ----------
+  function setArmUI(){ const b = $('btnArm'); b.classList.toggle('armed', armed); b.textContent = armed ? 'DISARM' : 'ARM motors'; }
+  function setAvUI(){ const b = $('btnAv'); b.classList.toggle('avon', avoid); b.textContent = 'Obstacle stop: ' + (avoid ? 'ON' : 'OFF'); }
+  $('btnArm').onclick = () => { armed = !armed; send('ARM,' + (armed ? 1 : 0)); setArmUI(); };
+  $('btnAv').onclick  = () => { avoid = !avoid; send('AV,' + (avoid ? 1 : 0)); setAvUI(); };
+  setArmUI(); setAvUI();
+
+  // ---------- joystick ----------
+  const pad = $('joy'), knob = $('knob');
+  let activeId = null;
+  function setKnob(nx, ny){            // nx, ny in -1..1 (ny up = +1)
+    const r = pad.clientWidth / 2, k = knob.clientWidth / 2, maxR = r - k;
+    knob.style.transform = `translate(${nx * maxR}px, ${-ny * maxR}px)`;
+    joy.x = Math.round(nx * 100); joy.y = Math.round(ny * 100);
+  }
+  function fromEvent(e){
+    const rect = pad.getBoundingClientRect();
+    const r = rect.width / 2, k = knob.clientWidth / 2, maxR = r - k;
+    let dx = e.clientX - rect.left - r, dy = e.clientY - rect.top - r;
+    const d = Math.hypot(dx, dy);
+    if (d > maxR) { dx *= maxR / d; dy *= maxR / d; }
+    setKnob(dx / maxR, -dy / maxR);
+  }
+  pad.addEventListener('pointerdown', e => { activeId = e.pointerId; pad.setPointerCapture(e.pointerId); fromEvent(e); });
+  pad.addEventListener('pointermove', e => { if (e.pointerId === activeId) fromEvent(e); });
+  const release = e => { if (e.pointerId === activeId) { activeId = null; setKnob(0, 0); } };
+  pad.addEventListener('pointerup', release);
+  pad.addEventListener('pointercancel', release);
+
+  // keyboard
+  const keys = new Set();
+  const keyMap = {ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
+  function keyJoy(){
+    if (activeId !== null) return;
+    const y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0);
+    const x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0);
+    setKnob(x * 0.7, y * 0.7);
+  }
+  addEventListener('keydown', e => { if (keyMap[e.code] && e.target.tagName !== 'INPUT') { keys.add(keyMap[e.code]); keyJoy(); e.preventDefault(); } });
+  addEventListener('keyup',   e => { if (keyMap[e.code]) { keys.delete(keyMap[e.code]); keyJoy(); } });
+
+  // send joystick at 20 Hz (also acts as heartbeat for the robot's watchdog)
+  setInterval(() => {
+    if (!connected) return;
+    if (queue.length > 3) return;      // don't pile up behind slow writes
+    send(`J,${joy.x},${joy.y}`);
+  }, 50);
+
+  // ---------- tuning UI ----------
+  const pbox = $('params');
+  for (const [name, label, hint, min, max, step, def] of PARAMS) {
+    const row = document.createElement('div'); row.className = 'param';
+    row.innerHTML = `<label>${label}<span>${hint}</span></label>
+      <input type="range" id="rg_${name}" min="${min}" max="${max}" step="${step}">
+      <input type="number" id="in_${name}" min="${min}" max="${max}" step="${step}">`;
+    pbox.appendChild(row);
+    const rg = row.querySelector('input[type=range]'), num = row.querySelector('input[type=number]');
+    let timer = null;
+    const push = v => { clearTimeout(timer); timer = setTimeout(() => send(`SET,${name},${v}`), 120); };
+    rg.addEventListener('input', () => { num.value = rg.value; push(rg.value); });
+    num.addEventListener('change', () => { rg.value = num.value; push(num.value); });
+    setParamUI(name, def);
+  }
+  window.bbFeed = onData;   // debug hook: bbFeed('T,1.2,0,0,40,1,0,1\n')
+  function setParamUI(name, v){
+    const rg = $('rg_' + name), num = $('in_' + name);
+    if (!rg) return;
+    rg.value = v; num.value = +v.toFixed(5);
+  }
+  document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => {
+    const c = b.dataset.cmd;
+    if (c === 'MT' && armed) { log('Disarm before motor test'); return; }
+    if (c === 'RST' && !confirm('Restore default parameters?')) return;
+    send(c);
+  });
+})();
+</script>
+</body>
+</html>
